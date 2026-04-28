@@ -49,20 +49,31 @@ class Solver:
         addObjective(self)
 
     def setMIPStart(self):
-        # Set initial values for xr and xt to zero for MIP start
-        for i in S0:
-            for j in S:
-                for t in T:
-                    if j != 1:
-                        self.xr[i, j, t, 0].start = 0  # type: ignore
-                    if n_repairer > 1 and j != 2:
-                        self.xr[i, j, t, 1].start = 0  # type: ignore
+        # Paper 1 §5 trivial feasible MIPStart (Table 5.4/5.5 footnote),
+        # generalized for arbitrary n_repairer so Paper 3 / dissertation
+        # experiments with fleet matching K can use the same warm start.
+        #
+        # Solution shape: all trucks stay at the depot, and repairer m visits
+        # station (m+1). Variables are pushed to 0 on arcs inconsistent with
+        # this solution; Gurobi's MIPStart machinery fills the rest to obtain
+        # a complete feasible point.
 
+        # Trucks: zero every arc leading into a non-depot station.
         for i in S0:
             for j in S:
                 for t in T:
                     for k in K:
                         self.xt[i, j, t, k].start = 0  # type: ignore
+
+        # Repairers: repairer m visits only station (m+1), so zero every
+        # arc into station j != (m+1) for that repairer.
+        for m in R:
+            target_station = m + 1  # 1-indexed station ID
+            for i in S0:
+                for j in S:
+                    if j != target_station:
+                        for t in T:
+                            self.xr[i, j, t, m].start = 0  # type: ignore
 
     def optimize(self):
         self.m.setParam("SolutionLimit", 1e9)

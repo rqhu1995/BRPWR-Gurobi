@@ -1,7 +1,7 @@
 from parameters.sets import S0, S, K, R, T, n_station
 import gurobipy as gp
 import parameters.dataloader as dataloader
-from parameters.dataloader import dissat_file, has_repairer
+from parameters.dataloader import linear_diss_tables, has_repairer
 
 
 def addInventoryConstraints(solver):
@@ -742,20 +742,18 @@ def addAuxiliaryConstraints(solver):
         )
 
     # region: for each station, the dissatisfaction is <= alpha * p + beta * b + gamma
-    # where alpha, beta and gamma are read from the file "diss_linear_i.txt" with i stands for the station id
-
+    # Coefficients are read from linear_diss_tables[i-1] (0-based numpy array,
+    # columns: p, b, alpha, beta, gamma, slack).
     for i in S:
-        with open(dissat_file[i - 1], "r") as f:
-            for line in f.readlines():
-                alpha, beta, gamma = (
-                    line.split(",")[2],
-                    line.split(",")[3],
-                    line.split(",")[4],
-                )
-                solver.m.addConstr(
-                    solver.F[i]
-                    >= float(alpha) * solver.p[i, dataloader.n_intervals]
-                    + float(beta) * solver.b[i, dataloader.n_intervals]
-                    + float(gamma)
-                )
+        rows = linear_diss_tables[i - 1]
+        for row in rows:
+            alpha = float(row[2])
+            beta = float(row[3])
+            gamma = float(row[4])
+            solver.m.addConstr(
+                solver.F[i]
+                >= alpha * solver.p[i, dataloader.n_intervals]
+                + beta * solver.b[i, dataloader.n_intervals]
+                + gamma
+            )
     # endregion

@@ -1,6 +1,14 @@
+"""MILP instance dataloader — reads unified HDF5 (schema v1).
+
+Replaces the previous per-station txt reading path. Path now points to a
+single `.h5` file per instance (resources/datasets_h5/{N}_{I}.h5).
+
+Time units are seconds throughout, matching the HDF5 @units_time attribute.
+"""
 from .config import parser
-import pandas as pd
+import h5py
 import numpy as np
+
 
 args = parser.parse_args()
 
@@ -23,25 +31,36 @@ mode = args.mode
 exp_label = args.exp_label
 n_threads = args.num_threads
 
-data_file = f"resources/datasets/{n_station}_{inst_no}/station_info_{n_station}.txt"
-time_matrix_file = (
-    f"resources/datasets/{n_station}_{inst_no}/time_matrix_{n_station}.txt"
-)
-dissat_file = [
-    f"resources/datasets/{n_station}_{inst_no}/linear_diss_{i}.txt"
-    for i in range(1, n_station + 1)
-]
+h5_path = f"resources/datasets_h5/{n_station}_{inst_no}.h5"
 
-station_info = pd.read_csv(data_file, sep="\t", header=0)
-time_matrix = pd.read_csv(time_matrix_file, sep="\t", header=None).to_numpy()
+with h5py.File(h5_path, "r") as _f:
+    assert _f.attrs["units_time"] == "seconds", (
+        f"Expected seconds, got {_f.attrs['units_time']}"
+    )
+    assert _f.attrs["num_stations"] == n_station, (
+        f"n_station mismatch: file has {_f.attrs['num_stations']}, "
+        f"argument says {n_station}"
+    )
 
-station_capacity = [10000] + station_info.iloc[:, 1].to_list()
-station_inventory_usable = [10000] + list(station_info.iloc[:, 2].values)
+    station_capacity_arr = _f["stations/capacity"][:]
+    station_current_usable_arr = _f["stations/current_usable"][:]
+    station_target_usable_arr = _f["stations/target_usable"][:]
+    station_current_broken_arr = _f["stations/current_broken"][:]
+    time_matrix = _f["time_matrix"][:]
 
-station_target = [0] + list(station_info.loc[:, "targetUsable"].values)
+    assert _f["eudf/linear_diss"].attrs["present"], (
+        f"{h5_path}: eudf/linear_diss missing (required for MILP)"
+    )
+    # linear_diss_tables[i] is a 2D numpy array shape [K_i, 6], cols:
+    # p, b, alpha, beta, gamma, slack. Indexed by 0-based station index.
+    linear_diss_tables = [_f[f"eudf/linear_diss/{i}"][:] for i in range(n_station)]
+
+station_capacity = [10000] + [int(v) for v in station_capacity_arr]
+station_inventory_usable = [10000] + [int(v) for v in station_current_usable_arr]
+station_target = [0] + [int(v) for v in station_target_usable_arr]
+station_inventory_broken = [0] + [int(v) for v in station_current_broken_arr]
+
 truck_capacity = [single_truck_capacity] * n_truck
-
-station_inventory_broken = [0] + list(station_info.loc[:, "curBroken"].values)
 
 trip_time = time_matrix
 trip_time_man = np.ceil(trip_time * 1.68)
