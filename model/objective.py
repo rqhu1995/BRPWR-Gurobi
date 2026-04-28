@@ -2,11 +2,12 @@ import gurobipy as gp
 from parameters.sets import S0, S, K, T, R
 from parameters.dataloader import trip_time, trip_time_man, has_repairer
 
-# Objective coefficients factored out as named constants for readability.
-# Values match Paper 1 §5 (dissatisfaction weight 2.0, CO2 weight 0.06,
-# operating-time tie-breaker 1e-8).
+# Paper 3 / dissertation drops the CO2 emission term; restore EMISSION_COEFF
+# to 0.06 to match the Paper 1 objective. The emission variables `e[i,j,t,k]`
+# remain in the model so diagnostic post-processing can still report them,
+# but they contribute nothing to the objective when the coefficient is 0.
 DISSAT_COEFF = 2.0
-EMISSION_COEFF = 0.06
+EMISSION_COEFF = 0.0
 TIME_COEFF = 1e-8
 
 
